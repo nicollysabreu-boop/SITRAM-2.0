@@ -4,3 +4,5 @@
 button:disabled, fieldset:disabled { opacity: .65; cursor: not-allowed; }
 
 .ficha{max-width:850px;margin-top:18px}.ficha select,.ficha textarea{display:block;width:100%;margin-top:6px}.ficha textarea{min-height:90px}.ficha button[type=submit]{background:#efb84b;color:#111;font-weight:bold}@media(min-width:751px){#app.recolhido{grid-template-columns:1fr}#app.recolhido aside{display:none}}
+
+.mapa-pesquisa{grid-template-columns:repeat(4,minmax(0,1fr))}.mapa-pesquisa .estante button.localizado{background:#efb84b;color:#111519;border-color:#ffe0a0;font-weight:700;box-shadow:0 0 12px #efb84b55}.mapa-pesquisa .estante button.atenuado{opacity:.48}.mapa-pesquisa .estante button.atenuado:hover{opacity:1}@media(max-width:650px){.mapa-pesquisa{grid-template-columns:repeat(2,minmax(0,1fr))}}
