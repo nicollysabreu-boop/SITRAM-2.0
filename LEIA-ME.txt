@@ -1,0 +1,12 @@
+SITRAM — versão inicial para GitHub Pages
+Extraia o ZIP. No repositório, use Add file > Upload files.
+Envie o conteúdo desta pasta (não o ZIP), incluindo modulos/telas.js.
+Clique Commit changes. Em Settings > Pages, escolha Deploy from a branch,
+main (ou a branch usada), / (root), Save. Aguarde o endereço HTTPS.
+Se Pages não estiver disponível no repositório privado, confira o plano.
+Não abra index.html diretamente pelo computador.
+Troque a senha anteriormente exposta antes de testar o login.
+A URL e a chave pública já estão configuradas. Não há dados de estoque no ZIP.
+O banco existente não é alterado. Login remoto e políticas ainda precisam de teste.
+Implementado: login, catálogo de consulta, filtros, CSV, mapa, scanner de consulta e dashboard básico.
+Demais módulos ainda pendentes e identificados na interface. Não é versão de produção.

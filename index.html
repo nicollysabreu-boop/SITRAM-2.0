@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SITRAM | Gestão logística</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <section id="login">
+    <form id="auth" method="post">
+      <small>GESTÃO LOGÍSTICA / ACESSO RESTRITO</small>
+      <h1>SITRAM<span>.</span></h1>
+      <fieldset id="credenciais" disabled>
+        <label>E-mail<input id="email" type="email" autocomplete="username" required></label>
+        <label>Senha<input id="senha" type="password" autocomplete="current-password" required></label>
+        <button id="entrar" type="submit">Entrar no sistema</button>
+      </fieldset>
+      <p id="erro" role="alert">Carregando conexão. Abra pelo endereço HTTPS do GitHub Pages, não pelo arquivo local.</p>
+      <noscript>Ative o JavaScript para acessar o sistema.</noscript>
+    </form>
+  </section>
+  <div id="app" hidden>
+    <aside>
+      <h1>SITRAM<span>.</span></h1>
+      <small>CONTROLE OPERACIONAL</small>
+      <nav id="nav"></nav>
+    </aside>
+    <main>
+      <header>
+        <button id="menu" aria-label="Menu">☰</button>
+        <input id="busca" placeholder="Pesquisar título ou SKU">
+        <button id="sair">Sair</button>
+      </header>
+      <p id="aviso" role="status"></p>
+      <section id="conteudo"></section>
+    </main>
+  </div>
+  <script src="./inicio.js" defer></script>
+</body>
+</html>
