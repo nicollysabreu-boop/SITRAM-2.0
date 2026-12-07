@@ -1,0 +1,190 @@
+'use strict';
+(() => {
+const BASE = 'https://qhelxoouqououpsleyyo.supabase.co';
+const KEY = 'sb_publishable_K5y8_p6ym-Nm22vQfD8iIw_KYy4bwCm';
+let session = null;
+async function api(path, {method='GET', body, auth=true, representation=false} = {}) {
+    const headers = {apikey: KEY, Accept: 'application/json'};
+    if (auth) {
+        if (!session?.access_token) throw new Error('Entre novamente no SITRAM.');
+        headers.Authorization = 'Bearer ' + session.access_token;
+    }
+    if (representation) headers.Prefer = 'return=representation';
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    let response;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+        response = await fetch(BASE + path, {method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal, cache: 'no-store', credentials: 'omit', redirect: 'error'});
+        const raw = await response.text();
+        let data = null;
+        try { data = raw ? JSON.parse(raw) : null; } catch { throw new Error('Resposta inesperada do Supabase (HTTP '+response.status+').'); }
+        if (!response.ok) throw new Error('HTTP '+response.status+': '+(data?.msg || data?.message || data?.error_description || data?.error || 'Solicitação recusada'));
+        return data;
+    } catch (error) {
+        if (error.name === 'AbortError') throw new Error('O Supabase não respondeu em 15 segundos. Confira a rede do SENAI.');
+        if (error instanceof TypeError) throw new Error('Falha de rede ao acessar o Supabase. Verifique se o domínio do projeto é permitido pela rede.');
+        throw error;
+    } finally { clearTimeout(timer); }
+}
+const supabase = {
+    auth: {
+        async getSession() { return {data:{session},error:null}; },
+        async signInWithPassword(credentials) {
+            try {
+                session = await api('/auth/v1/token?grant_type=password', {method:'POST', body:credentials, auth:false});
+                if (!session?.access_token || !session?.user?.id) throw new Error('Resposta de login incompleta.');
+                return {data:{session},error:null};
+            } catch(error) { session=null; return {data:null,error}; }
+        },
+        async signOut() {
+            try { if(session) await api('/auth/v1/logout?scope=local',{method:'POST'}); return {error:null}; }
+            catch(error) { return {error}; }
+            finally {session=null;}
+        }
+    },
+    from(table) {
+        const query = new URLSearchParams();
+        let single = false;
+        const run = async () => {
+            try {
+                const data = await api('/rest/v1/'+encodeURIComponent(table)+'?'+query);
+                if (single && (!Array.isArray(data)||data.length!==1)) throw new Error('Perfil não encontrado ou acesso não autorizado.');
+                return {data:single?data[0]:data,error:null};
+            } catch(error) {return {data:null,error};}
+        };
+        const builder = {
+            select(columns) {query.set('select',columns);return builder;},
+            eq(field,value) {query.set(field,'eq.'+value);return builder;},
+            order(field) {query.set('order',field+'.asc');return builder;},
+            single() {single=true;return builder;},
+            then(resolve,reject) {return run().then(resolve,reject);}
+        };
+        return builder;
+    }
+};
+
+const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n};const button=(p,t,fn)=>{const b=el('button',t,p);b.onclick=fn;return b};const title=(r,t)=>el('h2',t,r);const sum=a=>a.reduce((s,l)=>s+Number(l.quantidade_informada),0);
+function tabela(root,livros){const w=el('div',undefined,root);w.className='tabela';const t=el('table',undefined,w);const h=el('tr',undefined,el('thead',undefined,t));['SKU','Título','Endereço','Quantidade','Status'].forEach(x=>el('th',x,h));const body=el('tbody',undefined,t);for(const l of livros){const r=el('tr',undefined,body);[l.codigo_catalogo,l.titulo,l.localizacao_original,l.quantidade_informada,l.status].forEach(x=>el('td',x??'—',r));}return w;}
+function dashboard(c){title(c.root,'Painel operacional');const a=el('div',undefined,c.root);a.className='cards';for(const [k,v] of [['Títulos',c.livros.length],['Unidades',sum(c.livros)],['Títulos com estoque',c.livros.filter(l=>l.quantidade_informada>0).length],['Sem estoque',c.livros.filter(l=>!l.quantidade_informada).length]]){const d=el('div',undefined,a);d.className='card';el('small',k,d);el('strong',v,d);}mapa(c);}
+function catalogo(c){title(c.root,'Catálogo de livros');const bar=el('div',undefined,c.root);bar.className='toolbar';const f=el('input',undefined,bar);f.id='filtro';f.placeholder='Título ou SKU';const loc=el('select',undefined,bar);el('option','Todas as localizações',loc).value='';for(const x of [...new Set(c.livros.map(l=>l.localizacao_original).filter(Boolean))].sort())el('option',x,loc);const cat=el('select',undefined,bar);el('option','Todas as categorias',cat).value='';for(const x of [...new Set(c.livros.map(l=>l.categoria).filter(Boolean))].sort())el('option',x,cat);const status=el('select',undefined,bar);el('option','Todos os status',status).value='';['Disponível','Sem estoque'].forEach(x=>el('option',x,status));const area=el('div',undefined,c.root);const filtered=()=>c.livros.filter(l=>`${l.titulo} ${l.codigo_catalogo}`.toLowerCase().includes(f.value.toLowerCase())&&(!loc.value||l.localizacao_original===loc.value)&&(!cat.value||l.categoria===cat.value)&&(!status.value||l.status===status.value));const draw=()=>{area.replaceChildren();tabela(area,filtered())};f.oninput=loc.onchange=cat.onchange=status.onchange=draw;button(bar,'Exportar CSV',()=>{const safe=x=>'"'+String(x??'').replace(/^[=+@\-]/,"'$&").replaceAll('"','""')+'"';const csv=['SKU;Título;Localização;Quantidade;Status',...filtered().map(l=>[l.codigo_catalogo,l.titulo,l.localizacao_original,l.quantidade_informada,l.status].map(safe).join(';'))].join('\n');const u=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));const a=el('a');a.href=u;a.download='sitram.csv';a.click();URL.revokeObjectURL(u);});draw();}
+function mapa(c){title(c.root,'Mapa de armazenamento');const grid=el('div',undefined,c.root);grid.className='estantes';const detail=el('div',undefined,c.root);for(let i=1;i<=4;i++){const col=el('div',undefined,grid);col.className='estante';el('small','COLUNA '+i,col);for(let n=5;n>=1;n--){const code=`C${i}N${n}`,ls=c.livros.filter(l=>l.localizacao_original===code);button(col,`${code} · ${sum(ls)} un.`,()=>{detail.replaceChildren();title(detail,code);tabela(detail,ls);});}}}
+function scanner(c){
+ title(c.root,'Central de identificação');
+ el('p','Leia ou digite o código. Materiais conhecidos abrem automaticamente.',c.root);
+ const f=el('form',undefined,c.root), i=el('input',undefined,f);
+ i.required=true;i.placeholder='Código de barras';i.autocomplete='off';
+ const b=el('button','Consultar / cadastrar',f), msg=el('p','',c.root);
+ let timer, busy=false;
+ const lookup=async (manual=false)=>{clearTimeout(timer);const code=i.value.trim().toUpperCase();if(!code||busy||!f.isConnected)return;
+ const location=/^C[1-4]N[1-5]$/.test(code);
+ if(!manual&&!location&&!livros.some(x=>String(x.codigo_catalogo).toUpperCase()===code)){msg.textContent='Aguardando código conhecido. Para novo cadastro, confirme em Consultar / cadastrar.';return;}
+ busy=true;b.disabled=true;i.readOnly=true;msg.textContent='Consultando...';
+ try{await c.carregar();if(!f.isConnected)return;const l=livros.find(x=>String(x.codigo_catalogo).toUpperCase()===code);
+ if(location){c.root.replaceChildren();button(c.root,'← Nova leitura',()=>render('Leitor de códigos'));title(c.root,'Localização '+code);tabela(c.root,livros.filter(x=>x.localizacao_original===code));}
+ else if(l||manual) ficha(c,l,code);else msg.textContent='Código não encontrado. Confirme para cadastrar.';
+ }catch(err){msg.textContent=err.message;}finally{busy=false;b.disabled=false;i.readOnly=false;}};
+ i.oninput=()=>{clearTimeout(timer);msg.textContent='';timer=setTimeout(()=>lookup(false),300);};
+ f.onsubmit=e=>{e.preventDefault();lookup(true);};i.focus();
+}
+function receber(c,l,code){
+ const root=c.root;root.replaceChildren();button(root,'← Nova leitura',()=>render('Leitor de códigos'));title(root,l.titulo);abas(c,l,code,'receber');
+ const f=el('form',undefined,root);f.className='painel ficha';el('p','SKU: '+code+' | Localização: '+(l.localizacao_original||'—'),f);el('p','Saldo atual: '+l.quantidade_informada,f);
+ const q=el('input',undefined,el('label','Quantidade a receber',f));q.type='number';q.min=1;q.max=2147483647-Number(l.quantidade_informada);q.step=1;q.required=true;
+ const preview=el('p','Novo saldo: '+l.quantidade_informada,f);q.oninput=()=>preview.textContent='Novo saldo: '+(Number(l.quantidade_informada)+Number(q.value));
+ el('p','Entrada simplificada no endereço atual. Histórico e comprovante ainda não implementados.',f);
+ const msg=el('p','',f);msg.setAttribute('role','status');const save=el('button','Confirmar recebimento',f);save.type='submit';
+ f.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;const n=Number(q.value), old=Number(l.quantidade_informada);if(!Number.isInteger(n)||n<1||old+n>2147483647)return;save.disabled=true;msg.textContent='Registrando...';try{const path='/rest/v1/livros?'+new URLSearchParams({id:'eq.'+l.id,quantidade_informada:'eq.'+old});const r=await api(path,{method:'PATCH',body:{quantidade_informada:old+n},representation:true});if(!Array.isArray(r)||r.length!==1)throw Error('Saldo alterado ou acesso negado. Faça nova leitura antes de tentar novamente.');msg.textContent='Entrada confirmada. Novo saldo: '+r[0].quantidade_informada; q.disabled=true;try{await c.carregar();}catch{} }catch(err){msg.textContent=err.message+' Confira o saldo antes de repetir.';save.disabled=false;}};
+}
+function abas(c,l,code,active){if(!l)return;const bar=el('div',undefined,c.root);bar.className='toolbar';const edit=button(bar,'Ficha / edição',()=>ficha(c,l,code));edit.classList.toggle('active',active==='editar');if(['administrador','operador'].includes(c.cargo)){const r=button(bar,'Receber livros',()=>receber(c,l,code));r.classList.toggle('active',active==='receber');}}
+function ficha(c,l,code){
+ const root=c.root;root.replaceChildren();button(root,'← Nova leitura',()=>render('Leitor de códigos'));title(root,l?.titulo||'Cadastrar novo título');
+ abas(c,l,code,'editar');const editable=['administrador','operador'].includes(c.cargo);const f=el('form',undefined,root);f.className='painel ficha';
+ const fields={};function field(key,label,value,type='text'){const wrap=el('label',label,f);const input=el(type==='textarea'?'textarea':'input',undefined,wrap);if(type!=='textarea')input.type=type;input.value=value??'';input.disabled=!editable;fields[key]=input;return input;}
+ field('codigo_catalogo','SKU / código de barras',l?.codigo_catalogo||code).readOnly=true;
+ field('titulo','Título',l?.titulo).required=true;
+ const loc=el('select',undefined,el('label','Localização',f));el('option','Selecione',loc).value='';for(let a=1;a<=4;a++)for(let n=1;n<=5;n++)el('option',`C${a}N${n}`,loc);loc.value=l?.localizacao_original||'';loc.required=true;loc.disabled=!editable;fields.localizacao_original=loc;
+ const q=field('quantidade_informada','Quantidade',l?.quantidade_informada??0,'number');q.readOnly=!!l;q.min=0;q.max=2147483647;q.step=1;q.required=true;
+ field('categoria','Categoria',l?.categoria);field('descricao','Descrição',l?.descricao,'textarea');field('capa_url','URL da capa',l?.capa_url,'url');
+ el('p','Status atual: '+(l?.status||'Novo cadastro'),f);const msg=el('p','',f);msg.setAttribute('role','status');
+ if(!editable){msg.textContent=l?'Seu perfil permite somente consulta.':'Código não cadastrado. Seu perfil não permite cadastrar.';return;}
+ const save=el('button',l?'Salvar alterações':'Cadastrar livro',f);save.type='submit';
+ f.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;save.disabled=true;msg.textContent='Salvando...';try{const body=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()]));body.quantidade_informada=Number(q.value);if(!body.titulo)throw Error('Informe o título.');if(l){delete body.codigo_catalogo;delete body.quantidade_informada;}const path='/rest/v1/livros'+(l?'?'+new URLSearchParams({id:'eq.'+l.id}):'');const result=await api(path,{method:l?'PATCH':'POST',body,representation:true});if(!Array.isArray(result)||result.length!==1)throw Error('Nenhum registro foi salvo. Confira as permissões.');await c.carregar();if(f.isConnected){ficha(c,result[0],code);c.avisar('Livro salvo com sucesso.');}}catch(err){msg.textContent=err.message;}finally{save.disabled=false;}};
+}
+function pendente(c){title(c.root,c.nome);const p=el('div',undefined,c.root);p.className='painel';el('h3','Módulo planejado — ainda não implementado',p);el('p','Esta versão não executa operações neste módulo. A migração do banco e as regras transacionais precisam ser implementadas e testadas antes de liberar alterações de estoque.',p);}
+
+
+const $ = id => document.getElementById(id);
+const telas = {
+    'Dashboard': dashboard, 'Catálogo': catalogo, 'Mapa do estoque': mapa,
+    'Leitor de códigos': scanner, 'Recebimento': pendente, 'Requisições': pendente,
+    'Expedição': pendente, 'Qualidade': pendente, 'Inventário': pendente,
+    'Histórico': pendente, 'Usuários': pendente, 'Notificações': pendente
+};
+let livros = [], cargo = '', atual = 'Dashboard';
+async function carregar() {
+    const { data, error } = await supabase.from('livros').select('*').order('titulo');
+    if (error) throw error;
+    livros = data;
+}
+function render(nome = atual) {
+    if (!cargo) return;
+    atual = nome;
+    $('conteudo').replaceChildren();
+    telas[nome]({ root: $('conteudo'), livros, cargo, nome, supabase, carregar, render,
+        avisar: t => $('aviso').textContent = t });
+    document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.textContent === nome));
+}
+async function iniciar(session) {
+    if (!session) {
+        cargo = ''; livros = [];
+        $('conteudo').replaceChildren();
+        $('login').hidden = false; $('app').hidden = true;
+        return;
+    }
+    const r = await supabase.from('perfis').select('cargo,ativo').eq('id', session.user.id).single();
+    if (r.error) throw Error('Erro ao consultar perfil: '+r.error.message);
+    if (!r.data?.ativo) throw Error('Perfil não autorizado. Confira a tabela perfis no Supabase.');
+    cargo = r.data.cargo;
+    await carregar();
+    $('login').hidden = true; $('app').hidden = false;
+    $('aviso').textContent = '';
+    render('Dashboard');
+}
+for (const nome of Object.keys(telas)) {
+    const b = document.createElement('button');
+    b.textContent = nome; b.onclick = () => render(nome); $('nav').append(b);
+}
+$('auth').addEventListener('submit', async e => {
+    e.preventDefault();
+    if ($('entrar').disabled) return;
+    $('entrar').disabled = true;
+    $('erro').textContent = 'Conectando ao Supabase...';
+    try {
+        const { data, error } = await supabase.auth.signInWithPassword({ email: $('email').value.trim(), password: $('senha').value });
+        $('senha').value = '';
+        if (error) throw error;
+        await iniciar(data.session);
+        $('erro').textContent = '';
+    } catch (error) {
+        session = null; cargo = ''; livros = [];
+        $('senha').value = '';
+        $('erro').textContent = 'Não foi possível entrar: ' + error.message;
+    } finally { $('entrar').disabled = false; }
+});
+$('sair').onclick = async () => {
+    const { error } = await supabase.auth.signOut();
+    await iniciar(null);
+    $('erro').textContent = error ? 'Sessão local encerrada; não foi possível confirmar a saída no servidor.' : '';
+};
+$('menu').onclick = () => { $('app').classList.toggle('aberto'); $('app').classList.toggle('recolhido'); };
+$('busca').oninput = () => {
+    render('Catálogo');
+    const f = $('filtro');
+    if (f) { f.value = $('busca').value; f.dispatchEvent(new Event('input')); }
+};
+if (location.protocol !== 'https:') { $('erro').textContent = 'Abra o endereço HTTPS publicado no GitHub Pages.'; return; }
+$('erro').textContent = 'SITRAM v5 • Pronto para entrar.';
+$('credenciais').disabled = false;
+
+})();
