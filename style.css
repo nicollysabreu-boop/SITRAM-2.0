@@ -2,3 +2,5 @@
 
 #credenciais { border: 0; padding: 0; margin: 0; min-width: 0; }
 button:disabled, fieldset:disabled { opacity: .65; cursor: not-allowed; }
+
+.ficha{max-width:850px;margin-top:18px}.ficha select,.ficha textarea{display:block;width:100%;margin-top:6px}.ficha textarea{min-height:90px}.ficha button[type=submit]{background:#efb84b;color:#111;font-weight:bold}@media(min-width:751px){#app.recolhido{grid-template-columns:1fr}#app.recolhido aside{display:none}}
