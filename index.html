@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>SITRAM | Gestão logística</title>
+  <title>SITRAM V12.1 | Gestão logística</title>
   <link rel="stylesheet" href="./style.css?v=10">
+  <style>
+.dash12{--d12-bg:#10243b;--d12-border:#274866;--d12-muted:#a6c3db;--d12-blue:#60a5fa;--d12-good:#34d399;--d12-wait:#fbbf24;--d12-bad:#fb7185;color:#eff6ff;display:grid;gap:15px}.dash12 *{box-sizing:border-box}.dash12 h2,.dash12 h3,.dash12 p{margin:0}.dash12 h2{font-size:clamp(24px,3vw,32px);margin:5px 0}.dash12 h3{font-size:17px}.dash12 .d12-head{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:14px}.dash12 .d12-head small{color:#60a5fa;letter-spacing:1.4px;font-weight:700}.dash12 .d12-head p,.dash12 .d12-note{color:var(--d12-muted);font-size:13px;line-height:1.5}.dash12 .d12-controls{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}.dash12 .d12-controls label{font-size:12px;color:var(--d12-muted);display:grid;gap:5px}.dash12 select{min-width:150px}.dash12 button{width:auto;min-height:36px;cursor:pointer}.dash12 .d12-panel{display:grid;gap:12px;padding:17px;border:1px solid var(--d12-border);border-radius:12px;background:var(--d12-bg);min-width:0;margin:0 0 14px}.dash12 .d12-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:9px}.dash12 .d12-dual{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.dash12 .d12-metric{min-width:0;display:grid;gap:6px;border:1px solid #2a4764;border-radius:9px;padding:12px;background:#0c1c30;align-content:start}.dash12 .d12-metric small{color:#b6d0e6;font-weight:600;font-size:12px}.dash12 .d12-metric strong{color:#eaf5ff;font-size:clamp(20px,2.5vw,30px);line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.dash12 .d12-metric span{color:var(--d12-muted);font-size:11px;line-height:1.4}.dash12 .good,.dash12 .good strong{color:var(--d12-good)}.dash12 .blue,.dash12 .blue strong{color:var(--d12-blue)}.dash12 .wait strong{color:var(--d12-wait)}.dash12 .bad strong{color:var(--d12-bad)}.dash12 .d12-error{border-left:3px solid var(--d12-wait);padding:6px 10px;background:#352a1c;color:#ffdc91;font-size:13px;overflow-wrap:anywhere}.dash12 .d12-meter{display:grid;gap:6px}.dash12 .d12-meter>div:first-child{display:flex;justify-content:space-between;font-size:13px;color:var(--d12-muted)}.dash12 .d12-track{height:9px;border-radius:9px;overflow:hidden;background:#071526}.dash12 .d12-track>div{height:100%;background:currentColor;border-radius:9px}.dash12 .d12-legend{display:flex;gap:18px;font-size:12px}.dash12 .d12-chart{display:flex;gap:10px;overflow-x:auto;padding:18px 3px 5px;min-height:195px}.dash12 .d12-group{flex:1;min-width:70px;display:grid;gap:8px;text-align:center}.dash12 .d12-group small{font-size:10px;color:var(--d12-muted);white-space:nowrap}.dash12 .d12-bars{height:150px;display:flex;justify-content:center;align-items:end;gap:7px;border-bottom:1px solid var(--d12-border)}.dash12 .d12-col{height:100%;width:min(26px,40%);display:flex;align-items:end}.dash12 .d12-bar{width:100%;background:currentColor;position:relative;border-radius:4px 4px 0 0;min-height:1px}.dash12 .d12-bar span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:10px;color:#dbeafe;white-space:nowrap}.dash12 .tabela{max-width:100%;overflow:auto}.dash12 table{min-width:550px}.dash12 section>button{justify-self:start}@media(max-width:850px){.dash12 .d12-dual{grid-template-columns:1fr}}@media(max-width:480px){.dash12 .d12-panel{padding:11px}.dash12 .d12-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dash12 .d12-metric{padding:9px}.dash12 .d12-metric strong{font-size:21px}}
+  </style>
 </head>
 <body>
   <section id="login">
@@ -16,14 +19,14 @@
         <label>Senha<input id="senha" type="password" autocomplete="current-password" required></label>
         <button id="entrar" type="submit">Entrar no sistema</button>
       </fieldset>
-      <p id="erro" role="alert">Carregando SITRAM v11…</p>
+      <p id="erro" role="alert">Carregando SITRAM V12.1…</p>
       <noscript>Ative o JavaScript para acessar o sistema.</noscript>
     </form>
   </section>
   <div id="app" hidden>
     <aside>
       <h1>SITRAM<span>.</span></h1>
-      <small>CONTROLE OPERACIONAL</small>
+      <small id="versao-sitram">CONTROLE OPERACIONAL</small>
       <nav id="nav"></nav>
     </aside>
     <main>
@@ -36,7 +39,6 @@
       <section id="conteudo"></section>
     </main>
   </div>
-  <script src="./sitram-operacoes-v11.js" defer></script>
-  <script src="./sitram-v10.js?v=11" defer></script>
+  <script src="./sitram-v10.js?v=12.1-graficos-20261211" defer></script>
 </body>
 </html>
