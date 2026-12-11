@@ -2,37 +2,61 @@
 window.SITRAM_V11 = ({api,el,button,title}) => {
  const rpc=(name,body={})=>api('/rest/v1/rpc/sitram_v11_'+name,{method:'POST',body});
  const writable=c=>['administrador','operador'].includes(c.cargo);
+ const canRequest=c=>writable(c)||(c.cargo==='consultor'&&c.podeRequisitar===true);
  const date=v=>v?new Date(v).toLocaleString('pt-BR'):'—';
  const field=(p,label,type='text',required=false)=>{const x=el(type==='textarea'?'textarea':'input',undefined,el('label',label,p));if(type!=='textarea')x.type=type;x.required=required;return x;};
  const panel=p=>{const x=el('div',undefined,p);x.className='painel';return x;};
  const page=c=>{const r=el('div',undefined,c.root);title(r,c.nome);const msg=el('p','',r);msg.setAttribute('role','status');return {r,msg};};
- const requestList=(status)=>api('/rest/v1/requisicoes?'+new URLSearchParams({select:'*',order:'criado_em.desc',limit:'100',...(status?{situacao:'eq.'+status}:{})}));
+ const requestList=async(status)=>{const all=[];for(let offset=0;;offset+=200){const page=await api('/rest/v1/requisicoes?'+new URLSearchParams({select:'*',order:'criado_em.desc,id.desc',limit:'200',offset:String(offset),...(status?{situacao:'eq.'+status}:{})}));all.push(...page);if(page.length<200)return all;}};
  const movements=()=>api('/rest/v1/movimentacoes?select=*&order=criado_em.desc&limit=100');
  const table=(p,headers,rows)=>{const w=el('div',undefined,p);w.className='tabela';const t=el('table',undefined,w),h=el('tr',undefined,el('thead',undefined,t));headers.forEach(v=>el('th',v,h));const body=el('tbody',undefined,t);for(const row of rows){const tr=el('tr',undefined,body);row.forEach(v=>el('td',v??'—',tr));}if(!rows.length)el('p','Nenhum registro.',p);};
  async function run(b,msg,task,done){if(b.disabled)return;b.disabled=true;msg.textContent='Registrando...';try{await task();if(msg.isConnected){msg.textContent='Operação registrada.';await done?.();}}catch(e){if(msg.isConnected)msg.textContent=e.message+' Confira o histórico antes de repetir.';}finally{b.disabled=false;}}
- function download(rows,headers){const cell=v=>'"'+String(v??'').replace(/^[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"';const u=URL.createObjectURL(new Blob(['\ufeff'+[headers,...rows].map(row=>row.map(cell).join(';')).join('\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='sitram-movimentacoes.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
+ function download(rows,headers,filename='sitram-movimentacoes.csv'){const cell=v=>'"'+String(v??'').replace(/^[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"';const u=URL.createObjectURL(new Blob(['\ufeff'+[headers,...rows].map(row=>row.map(cell).join(';')).join('\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
  async function formBook(c,p,msg,mode,initial){
-  if(!writable(c)){el('p','Seu perfil permite somente consulta.',p);return;}
-  const scan=field(p,'Leia o SKU ou pesquise pelo título');scan.autocomplete='off';const results=el('div',undefined,p),area=el('div',undefined,p);let timer,seq=0;
+  if(!(mode==='req'?canRequest(c):writable(c))){el('p','Seu perfil permite somente consulta.',p);return;}
+  const scan=field(p,mode==='req'?'Pesquisar título ou SKU (opcional)':'Leia o SKU ou pesquise pelo título');scan.autocomplete='off';const results=el('div',undefined,p),area=el('div',undefined,p);let timer,seq=0;
   const pick=book=>{clearTimeout(timer);seq++;results.replaceChildren();area.replaceChildren();scan.value=book.sku;msg.textContent='';const f=el('form',undefined,area);f.className='painel ficha';title(f,book.titulo);el('p',`${book.sku} · ${book.localizacao||'Sem endereço'} · Físico: ${book.fisico} · Retido: ${book.retido} · Liberado: ${book.disponivel}`,f);
    const q=field(f,'Quantidade','number',true);q.min=1;q.step=1;q.max=mode==='req'?book.disponivel:2147483647-book.fisico;
-   const person=field(f,mode==='req'?'Solicitante / professor':'Origem / fornecedor','text',true);person.maxLength=200;
+   const person=field(f,mode==='req'?'Solicitante / professor':'Origem / fornecedor','text',true);person.maxLength=200;if(mode==='req'&&c.cargo==='consultor'){person.value=c.nomeUsuario||'';person.readOnly=true;}
    const dest=field(f,mode==='req'?'Destino interno':'Documento de recebimento (opcional)','text',mode==='req');dest.maxLength=200;
    const obs=field(f,'Observações','textarea');obs.maxLength=2000;const b=el('button',mode==='req'?'Registrar requisição':'Confirmar entrada',f);b.type='submit';let id=crypto.randomUUID(),committed=false;
    if(mode==='req'&&book.disponivel<1){b.disabled=true;el('p','Não há unidades liberadas.',f);}
    f.onsubmit=e=>{e.preventDefault();if(committed||b.disabled)return;const args={p_id:id,p_livro:book.livro_id,p_qtd:Number(q.value),p_obs:obs.value.trim()};if(!Number.isInteger(args.p_qtd)||args.p_qtd<1)return;
     const payload=mode==='req'?{...args,p_solicitante:person.value.trim(),p_destino:dest.value.trim()}:{...args,p_origem:person.value.trim(),p_doc:dest.value.trim()};
     if(!confirm(mode==='req'?'Registrar esta requisição?':'Confirmar recebimento e somar ao estoque?'))return;
-    run(b,msg,async()=>{await rpc(mode==='req'?'requisitar':'receber',payload);committed=true;},async()=>{try{await c.carregar();}catch{}if(!f.isConnected)return;area.replaceChildren();results.replaceChildren();scan.value='';msg.textContent=mode==='req'?'Requisição registrada. Nenhum saldo foi baixado.':'Entrada confirmada e registrada no histórico.';scan.focus();});};q.focus();};
-  async function search(){clearTimeout(timer);const token=++seq,term=scan.value.trim();if(!term){results.replaceChildren();return;}try{const rows=await rpc('saldos');if(token!==seq||!scan.isConnected)return;const exact=rows.find(x=>String(x.sku).toUpperCase()===term.toUpperCase());if(exact){pick(exact);return;}results.replaceChildren();const found=rows.filter(x=>`${x.titulo} ${x.sku}`.toLowerCase().includes(term.toLowerCase())).slice(0,12);for(const x of found)button(results,`${x.sku} · ${x.titulo}`,()=>pick(x));if(!found.length)el('p','Nenhum livro localizado.',results);}catch(e){msg.textContent=e.message;}}
-  scan.oninput=()=>{seq++;clearTimeout(timer);area.replaceChildren();results.replaceChildren();timer=setTimeout(search,300);};scan.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search();}};if(initial){scan.value=initial.codigo_catalogo;await search();}else scan.focus();
+    run(b,msg,async()=>{await rpc(mode==='req'?'requisitar':'receber',payload);committed=true;},async()=>{try{await c.carregar();}catch{}if(!f.isConnected)return;area.replaceChildren();results.replaceChildren();scan.value='';if(mode==='req')await search();msg.textContent=mode==='req'?'Requisição registrada. Nenhum saldo foi baixado.':'Entrada confirmada e registrada no histórico.';scan.focus();});};q.focus();};
+  const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const availability=mode==='req'?el('label','',p):null;let only=null;if(availability){availability.style.cssText='display:flex;align-items:center;gap:8px';only=el('input',undefined,availability);only.type='checkbox';only.style.width='auto';el('span','Somente livros com saldo liberado',availability);p.insertBefore(availability,results);only.onchange=()=>search();}
+  async function search(){clearTimeout(timer);const token=++seq,term=scan.value.trim();if(!term&&mode!=='req'){results.replaceChildren();return;}try{const rows=await rpc('saldos');if(token!==seq||!scan.isConnected)return;const exact=term&&rows.find(x=>String(x.sku).toUpperCase()===term.toUpperCase());if(exact&&mode!=='req'){pick(exact);return;}results.replaceChildren();const found=rows.filter(x=>norm(x.titulo+' '+x.sku).includes(norm(term))&&(!only?.checked||Number(x.disponivel)>0));if(mode==='req'){el('p',found.length+' título(s) · escolha um livro para solicitar',results);const grid=el('div',undefined,results);grid.className='v13-catalog';for(const x of found){const card=panel(grid);card.classList.add('v13-book');el('small','SKU '+x.sku,card);el('h3',x.titulo,card);el('p',Number(x.disponivel)>0?x.disponivel+' unidade(s) liberada(s)':'Sem saldo liberado',card).className=Number(x.disponivel)>0?'v13-available':'v13-error';const b=button(card,'Solicitar livro',()=>pick(x));b.disabled=Number(x.disponivel)<1;}}else for(const x of found.slice(0,12))button(results,`${x.sku} · ${x.titulo}`,()=>pick(x));if(!found.length)el('p','Nenhum livro localizado.',results);msg.textContent='';}catch(e){msg.textContent='Não foi possível consultar o saldo: '+e.message;}}
+  scan.oninput=()=>{seq++;clearTimeout(timer);area.replaceChildren();results.replaceChildren();timer=setTimeout(search,300);};scan.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search();}};if(mode==='req'){button(p,'Voltar ao catálogo / atualizar saldo',()=>{area.replaceChildren();scan.value='';search();});await search();}else if(initial){scan.value=initial.codigo_catalogo;await search();}else scan.focus();
  }
  function recebimento(c,initial){const {r,msg}=page({...c,nome:'Recebimento'});el('p','Registre entradas com origem, quantidade e documento. A atualização do saldo e o histórico são salvos juntos.',r);formBook(c,r,msg,'entrada',initial);}
  async function requisicoes(c){const {r,msg}=page(c);const bar=el('div',undefined,r);bar.className='toolbar';const a=el('div',undefined,r);let version=0;
   async function list(){const v=++version;a.replaceChildren();msg.textContent='Carregando...';try{const rows=await requestList();if(v!==version||!a.isConnected)return;msg.textContent='';for(const x of rows){const p=panel(a);title(p,x.titulo+' · '+x.situacao);el('p',`${x.sku} · ${x.quantidade} un. · Solicitante: ${x.solicitante} · Destino: ${x.destino}`,p);el('p',`Criada em ${date(x.criado_em)} · ${x.observacao||'Sem observações'}`,p);el('small','Protocolo: '+x.id,p);if(writable(c)&&x.situacao==='Pendente'){const b=button(p,'Iniciar separação',()=>run(b,msg,()=>rpc('separar',{p_id:x.id}),list));}if(writable(c)&&['Pendente','Em separação'].includes(x.situacao)){const b=button(p,'Cancelar',()=>{const motivo=prompt('Motivo do cancelamento:');if(motivo?.trim())run(b,msg,()=>rpc('cancelar',{p_id:x.id,p_motivo:motivo.trim()}),list);});}if(x.motivo_cancelamento)el('p','Motivo: '+x.motivo_cancelamento,p);}if(!rows.length)el('p','Nenhuma requisição.',a);}catch(e){msg.textContent=e.message;}}
-  if(writable(c))button(bar,'Nova requisição',()=>{version++;a.replaceChildren();msg.textContent='';el('p','Uma requisição por SKU. O saldo será validado na separação e na expedição; a requisição não reserva unidades.',a);formBook(c,a,msg,'req');});button(bar,'Listar / atualizar',list);await list();}
+  const openCatalog=()=>{version++;a.replaceChildren();msg.textContent='';el('p','Escolha um título no catálogo. Uma requisição por SKU; a solicitação não reserva unidades. O saldo será validado novamente na separação e na expedição.',a);formBook(c,a,msg,'req');};if(canRequest(c))button(bar,'Catálogo / nova requisição',openCatalog);button(bar,c.cargo==='consultor'?'Minhas requisições':'Listar / atualizar',list);if(canRequest(c))openCatalog();else await list();}
  async function expedicao(c){const {r,msg}=page(c);el('p','Confira o SKU, a quantidade e o destinatário antes de confirmar a entrega. Somente unidades liberadas podem sair.',r);const a=el('div',undefined,r);async function list(){a.replaceChildren();const host=el('div',undefined,a);msg.textContent='Carregando...';try{const rows=await requestList('Em separação');if(!host.isConnected)return;msg.textContent='';for(const x of rows){const p=panel(host);title(p,x.titulo);el('p',`${x.sku} · ${x.quantidade} un. · Destino: ${x.destino} · Solicitante: ${x.solicitante}`,p);el('small','Protocolo: '+x.id,p);if(!writable(c))continue;const f=el('form',undefined,p);f.className='ficha';const sku=field(f,'Escaneie o SKU para conferência','text',true);sku.autocomplete='off';sku.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();q.focus();}};const q=field(f,'Quantidade física conferida','number',true);q.min=1;q.step=1;const person=field(f,'Nome de quem recebeu','text',true);person.maxLength=200;const obs=field(f,'Observação / comprovante de entrega (referência)','textarea');obs.maxLength=2000;const b=el('button','Confirmar entrega e baixar estoque',f);b.type='submit';f.onsubmit=e=>{e.preventDefault();if(sku.value.trim().toUpperCase()!==String(x.sku).toUpperCase()||Number(q.value)!==x.quantidade){msg.textContent='Divergência de SKU ou quantidade. Não foi realizada nenhuma baixa.';return;}if(!person.value.trim()||!confirm('A entrega física foi realizada? Esta operação baixa o estoque.'))return;run(b,msg,()=>rpc('expedir',{p_id:x.id,p_sku:sku.value.trim(),p_qtd:Number(q.value),p_recebedor:person.value.trim(),p_obs:obs.value.trim()}),async()=>{try{await c.carregar();}catch{}await list();msg.textContent='Expedição confirmada e registrada.';});};}if(!rows.length)el('p','Nenhuma requisição em separação.',host);}catch(e){msg.textContent=e.message;}}button(r,'Atualizar fila',list);await list();}
- async function historico(c){const {r,msg}=page(c);el('p','Entradas e saídas registradas pela V11. Inspeções e inventários continuam em suas abas próprias.',r);const bar=el('div',undefined,r);bar.className='toolbar';const filter=el('select',undefined,bar);['Todas','Entrada','Saída'].forEach(x=>el('option',x,filter));const search=el('input',undefined,bar);search.placeholder='SKU, título ou destino';const a=el('div',undefined,r);const headers=['Data','Tipo','SKU','Título','Qtd','Antes','Depois','Endereço','Origem / destino','Comprovante','Observação','Responsável (ID)','Requisição'];let rows=[];const data=()=>rows.filter(x=>(filter.value==='Todas'||x.tipo===filter.value)&&`${x.sku} ${x.titulo} ${x.origem_destino}`.toLowerCase().includes(search.value.toLowerCase())).map(x=>[date(x.criado_em),x.tipo,x.sku,x.titulo,x.quantidade,x.saldo_anterior,x.saldo_posterior,x.localizacao,x.origem_destino,x.comprovante,x.observacao,x.responsavel,x.requisicao_id]);const draw=()=>{a.replaceChildren();table(a,headers,data());};filter.onchange=search.oninput=draw;button(bar,'Exportar CSV',()=>download(data(),headers));async function load(){try{rows=await movements();if(!a.isConnected)return;msg.textContent='Últimos 100 movimentos';draw();}catch(e){msg.textContent=e.message;}}button(bar,'Atualizar',load);await load();}
+ async function historico(c){
+  const {r,msg}=page(c);el('p','Central de rastreabilidade: consulte operações já registradas e alterações de catálogo a partir da V13.',r);
+  const tabs=el('div',undefined,r);tabs.className='toolbar v13-tabs';const bar=el('div',undefined,r);bar.className='toolbar';const search=el('input',undefined,bar);search.placeholder='Pesquisar livro, SKU, responsável ou detalhe';const from=field(bar,'De','date'),to=field(bar,'Até','date');const area=el('div',undefined,r);let selected='Geral',generation=0,rows=[],errors=[],names=new Map(),currentPage=0;const pageSize=50;
+  const headers=['Data','Módulo','Operação','SKU','Título / referência','Quantidade','Responsável','Detalhes','Protocolo'];
+  const groups=['Geral','Recebimentos','Expedições','Requisições','Qualidade','Inventários','Catálogo','Endereçamento'];
+  const read=async(name,query)=>{const out=[];for(let offset=0;;offset+=200){const batch=await api('/rest/v1/'+name+'?'+new URLSearchParams({...query,limit:'200',offset:String(offset)}));if(!Array.isArray(batch))throw Error('Resposta inválida');out.push(...batch);if(batch.length<200)return out;}};
+  const event=(time,group,action,x={},qty='',actor='',detail='',ref='')=>({time,group,action,sku:x.sku||'',titulo:x.titulo||'',qty,actor,detail,ref});
+  const fmt=x=>[date(x.time),x.group,x.action,x.sku,x.titulo,x.qty,names.get(x.actor)||x.actor||'Não identificado',x.detail,x.ref];
+  const normalize=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const day=x=>new Date(x).toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
+  const filter=()=>rows.filter(x=>(!from.value||day(x.time)>=from.value)&&(!to.value||day(x.time)<=to.value)&&normalize(fmt(x).join(' ')).includes(normalize(search.value)));
+  function draw(){if(!area.isConnected)return;area.replaceChildren();const filtered=filter();currentPage=Math.max(0,Math.min(currentPage,Math.ceil(filtered.length/pageSize)-1));el('p',`${filtered.length} registro(s) · ${selected}`,area);if(errors.length){for(const e of errors)el('p','Consulta indisponível — '+e,area).className='v13-error';}if(!filtered.length){el('p',errors.length?'Nenhum registro disponível nas consultas bem-sucedidas.':'Nenhum registro encontrado.',area);return;}table(area,headers,filtered.slice(currentPage*pageSize,(currentPage+1)*pageSize).map(fmt));const pager=el('div',undefined,area);pager.className='toolbar';button(pager,'Anterior',()=>{currentPage--;draw();}).disabled=currentPage===0;el('span',`Página ${currentPage+1} de ${Math.ceil(filtered.length/pageSize)}`,pager);button(pager,'Próxima',()=>{currentPage++;draw();}).disabled=(currentPage+1)*pageSize>=filtered.length;}
+  const tasks={
+   movimentos:async()=> (await read('movimentacoes',{select:'*',order:'criado_em.desc,id.desc'})).map(x=>event(x.criado_em,x.tipo==='Entrada'?'Recebimentos':'Expedições',x.tipo,x,x.quantidade,x.responsavel,`Saldo ${x.saldo_anterior} → ${x.saldo_posterior} | ${x.localizacao||'—'} | ${x.origem_destino||'—'} | Documento/recebedor: ${x.comprovante||'—'} | ${x.observacao||''}`,x.requisicao_id||x.id)),
+   requisicoes:async()=> (await read('requisicoes',{select:'*',order:'criado_em.desc,id.desc'})).flatMap(x=>[event(x.criado_em,'Requisições','Solicitação criada',x,x.quantidade,x.criado_por,`${x.solicitante} → ${x.destino} | ${x.observacao||''} | Atual: ${x.situacao}`,x.id),...(x.separado_em?[event(x.separado_em,'Requisições','Separação iniciada',x,x.quantidade,x.separado_por,x.destino,x.id)]:[]),...(x.encerrado_em?[event(x.encerrado_em,'Requisições',x.situacao,x,x.quantidade,x.encerrado_por,x.motivo_cancelamento||x.destino,x.id)]:[])]),
+   qualidade:async()=> (await read('qualidade_inspecoes',{select:'id,sku,titulo,inspecionados,nao_conformes,tipo,descricao,situacao,responsavel,criado_em,acao,resolvido_por,resolvido_em',order:'criado_em.desc,id.desc'})).flatMap(x=>[event(x.criado_em,'Qualidade','Inspeção',x,x.inspecionados,x.responsavel,`${x.nao_conformes} não conformes | ${x.tipo||''} | ${x.descricao||''} | Situação atual: ${x.situacao}`,x.id),...(x.resolvido_em?[event(x.resolvido_em,'Qualidade','Liberação',x,x.nao_conformes,x.resolvido_por,x.acao||'',x.id)]:[])]),
+   inventarios:async()=>{const [invs,items]=await Promise.allSettled([read('inventarios',{select:'id,responsavel,iniciado_em,finalizado_em',order:'iniciado_em.desc,id.desc'}),read('inventario_itens',{select:'inventario_id,livro_id,sku,titulo,local_esperado,local_contado,quantidade_esperada,quantidade_contada,conferido_em',order:'inventario_id.asc,livro_id.asc'})]);const out=[],problems=[];if(invs.status==='fulfilled'){for(const x of invs.value){out.push(event(x.iniciado_em,'Inventários','Inventário iniciado',{titulo:'Inventário'},'',x.responsavel,'',x.id));if(x.finalizado_em)out.push(event(x.finalizado_em,'Inventários','Inventário finalizado',{titulo:'Inventário'},'',x.responsavel,'',x.id));}}else problems.push('Inventários: '+invs.reason.message);if(items.status==='fulfilled'){const owners=new Map((invs.status==='fulfilled'?invs.value:[]).map(x=>[x.id,x.responsavel]));for(const x of items.value)out.push(event(x.conferido_em,'Inventários',x.local_esperado===x.local_contado&&x.quantidade_esperada===x.quantidade_contada?'Conferência conforme':'Divergência',x,x.quantidade_contada,owners.get(x.inventario_id),`Local ${x.local_esperado} → ${x.local_contado} | Qtd ${x.quantidade_esperada} → ${x.quantidade_contada}`,x.inventario_id));}else problems.push('Conferências: '+items.reason.message);return {out,problems};},
+   auditoria:async()=> (await read('sitram_auditoria',{select:'id,criado_em,responsavel,tipo,sku,titulo,detalhe',order:'criado_em.desc,id.desc'})).map(x=>event(x.criado_em,x.tipo==='Endereçamento'?'Endereçamento':'Catálogo',x.tipo,x,'',x.responsavel,Object.entries(x.detalhe||{}).map(([k,v])=>`${k}: ${typeof v==='object'&&v!==null?JSON.stringify(v):v??'—'}`).join(' | '),String(x.id)))
+  };
+  async function load(){const token=++generation;const tab=selected;rows=[];errors=[];currentPage=0;area.replaceChildren();msg.textContent='Consultando registros…';const keys=tab==='Geral'?Object.keys(tasks):tab==='Recebimentos'||tab==='Expedições'?['movimentos']:tab==='Requisições'?['requisicoes']:tab==='Qualidade'?['qualidade']:tab==='Inventários'?['inventarios']:['auditoria'];const results=await Promise.allSettled(keys.map(k=>tasks[k]()));if(token!==generation||!area.isConnected)return;for(let i=0;i<results.length;i++){const x=results[i];if(x.status==='fulfilled'){if(Array.isArray(x.value))rows.push(...x.value);else{rows.push(...x.value.out);errors.push(...x.value.problems);}}else errors.push(keys[i]+': '+x.reason.message);}rows=rows.filter(x=>x.time&&(tab==='Geral'||x.group===tab)).sort((a,b)=>new Date(b.time)-new Date(a.time));try{const profiles=await read('perfis',{select:'id,nome',order:'id.asc'});if(token!==generation||!area.isConnected)return;names=new Map(profiles.map(x=>[x.id,x.nome]));}catch{}if(token!==generation||!area.isConnected)return;msg.textContent='Registros visíveis ao seu perfil. Cadastro e endereçamento: a partir da V13; conferências anteriores mostram o último registro por título.';draw();}
+  for(const group of groups){const b=button(tabs,group,()=>{selected=group;for(const node of tabs.children)node.classList.toggle('active',node===b);load();});b.classList.toggle('active',group===selected);}
+  search.oninput=from.onchange=to.onchange=()=>{currentPage=0;draw();};button(bar,'Exportar CSV',()=>download(filter().map(fmt),headers,'sitram-historico-'+normalize(selected)+'.csv'));button(bar,'Atualizar',load);await load();
+ }
  return {'Recebimento':recebimento,'Requisições':requisicoes,'Expedição':expedicao,'Histórico':historico};
 };
 
@@ -251,7 +275,7 @@ const telas = {
  'Qualidade': qualidade, 'Inventário': inventario, 'Histórico': operacoesV11['Histórico'],
  'Usuários': pendente, 'Notificações': pendente
 };
-let livros = [], cargo = '', atual = 'Dashboard';
+let livros = [], cargo = '', atual = 'Dashboard', podeRequisitar=false, nomeUsuario='';
 async function carregar() {
     const { data, error } = await supabase.from('livros').select('*').order('titulo');
     if (error) throw error;
@@ -261,26 +285,26 @@ function render(nome = atual) {
     if (!cargo) return;
     atual = nome;
     $('conteudo').replaceChildren();
-    telas[nome]({ root: $('conteudo'), livros, cargo, nome, supabase, carregar, render,
+    telas[nome]({ root: $('conteudo'), livros, cargo, nome, supabase, carregar, render, podeRequisitar, nomeUsuario,
         avisar: t => $('aviso').textContent = t });
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.textContent === nome));
 }
 async function iniciar(session) {
     if (!session) {
-        cargo = ''; livros = [];
+        cargo = ''; livros = []; podeRequisitar=false; nomeUsuario='';
         $('busca').value = '';
         $('conteudo').replaceChildren();
         $('login').hidden = false; $('app').hidden = true;
         return;
     }
-    const r = await supabase.from('perfis').select('cargo,ativo').eq('id', session.user.id).single();
+    const r = await supabase.from('perfis').select('cargo,ativo,nome,pode_requisitar').eq('id', session.user.id).single();
     if (r.error) throw Error('Erro ao consultar perfil: '+r.error.message);
     if (!r.data?.ativo) throw Error('Perfil não autorizado. Confira a tabela perfis no Supabase.');
-    cargo = r.data.cargo;
+    cargo = r.data.cargo; podeRequisitar=r.data.pode_requisitar===true; nomeUsuario=r.data.nome||'';
     await carregar();
     $('login').hidden = true; $('app').hidden = false;
     $('aviso').textContent = '';
-    render('Dashboard');
+    render(cargo==='consultor'&&podeRequisitar?'Requisições':'Dashboard');
 }
 for (const nome of Object.keys(telas)) {
     const b = document.createElement('button');
@@ -298,7 +322,7 @@ $('auth').addEventListener('submit', async e => {
         await iniciar(data.session);
         $('erro').textContent = '';
     } catch (error) {
-        session = null; cargo = ''; livros = [];
+        session = null; cargo = ''; livros = []; podeRequisitar=false; nomeUsuario='';
         $('senha').value = '';
         $('erro').textContent = 'Não foi possível entrar: ' + error.message;
     } finally { $('entrar').disabled = false; }
@@ -311,7 +335,7 @@ $('sair').onclick = async () => {
 $('menu').onclick = () => { $('app').classList.toggle('aberto'); $('app').classList.toggle('recolhido'); };
 $('busca').oninput = () => render('Mapa do estoque');
 if (location.protocol !== 'https:') { $('erro').textContent = 'Abra o endereço HTTPS publicado no GitHub Pages.'; return; }
-$('erro').textContent = operacoesV11 ? 'SITRAM V12.1 • Pronto para entrar.' : 'SITRAM • Módulo V11 não carregado.';
-$('versao-sitram').textContent = 'V12.1 • GRÁFICOS SVG';
+$('erro').textContent = operacoesV11 ? 'SITRAM V13 • Pronto para entrar.' : 'SITRAM • Módulo V11 não carregado.';
+$('versao-sitram').textContent = 'V13 • HISTÓRICO E REQUISIÇÕES';
 $('credenciais').disabled = false;
 })();
