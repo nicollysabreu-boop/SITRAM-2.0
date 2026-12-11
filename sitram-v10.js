@@ -33,7 +33,7 @@ window.SITRAM_V11 = ({api,el,button,title}) => {
  function recebimento(c,initial){const {r,msg}=page({...c,nome:'Recebimento'});el('p','Registre entradas com origem, quantidade e documento. A atualização do saldo e o histórico são salvos juntos.',r);formBook(c,r,msg,'entrada',initial);}
  async function requisicoes(c){const {r,msg}=page(c);const bar=el('div',undefined,r);bar.className='toolbar';const a=el('div',undefined,r);let version=0;
   async function list(){const v=++version;a.replaceChildren();msg.textContent='Carregando...';try{const rows=await requestList();if(v!==version||!a.isConnected)return;msg.textContent='';for(const x of rows){const p=panel(a);title(p,x.titulo+' · '+x.situacao);el('p',`${x.sku} · ${x.quantidade} un. · Solicitante: ${x.solicitante} · Destino: ${x.destino}`,p);el('p',`Criada em ${date(x.criado_em)} · ${x.observacao||'Sem observações'}`,p);el('small','Protocolo: '+x.id,p);if(writable(c)&&x.situacao==='Pendente'){const b=button(p,'Iniciar separação',()=>run(b,msg,()=>rpc('separar',{p_id:x.id}),list));}if(writable(c)&&['Pendente','Em separação'].includes(x.situacao)){const b=button(p,'Cancelar',()=>{const motivo=prompt('Motivo do cancelamento:');if(motivo?.trim())run(b,msg,()=>rpc('cancelar',{p_id:x.id,p_motivo:motivo.trim()}),list);});}if(x.motivo_cancelamento)el('p','Motivo: '+x.motivo_cancelamento,p);}if(!rows.length)el('p','Nenhuma requisição.',a);}catch(e){msg.textContent=e.message;}}
-  const openCatalog=()=>{version++;a.replaceChildren();msg.textContent='';el('p','Escolha um título no catálogo. Uma requisição por SKU; a solicitação não reserva unidades. O saldo será validado novamente na separação e na expedição.',a);formBook(c,a,msg,'req');};if(canRequest(c))button(bar,'Catálogo / nova requisição',openCatalog);button(bar,c.cargo==='consultor'?'Minhas requisições':'Listar / atualizar',list);if(canRequest(c))openCatalog();else await list();}
+  const openCatalog=()=>{version++;a.replaceChildren();msg.textContent='';el('p','Escolha um título no catálogo. Uma requisição por SKU; a solicitação não reserva unidades. O saldo será validado novamente na separação e na expedição.',a);formBook(c,a,msg,'req');};if(canRequest(c))button(bar,'Catálogo / nova requisição',openCatalog);button(bar,c.cargo==='consultor'?'Minhas requisições':'Listar / atualizar',list);if(canRequest(c)&&c.alvo!=='notificacao')openCatalog();else await list();}
  async function expedicao(c){const {r,msg}=page(c);el('p','Confira o SKU, a quantidade e o destinatário antes de confirmar a entrega. Somente unidades liberadas podem sair.',r);const a=el('div',undefined,r);async function list(){a.replaceChildren();const host=el('div',undefined,a);msg.textContent='Carregando...';try{const rows=await requestList('Em separação');if(!host.isConnected)return;msg.textContent='';for(const x of rows){const p=panel(host);title(p,x.titulo);el('p',`${x.sku} · ${x.quantidade} un. · Destino: ${x.destino} · Solicitante: ${x.solicitante}`,p);el('small','Protocolo: '+x.id,p);if(!writable(c))continue;const f=el('form',undefined,p);f.className='ficha';const sku=field(f,'Escaneie o SKU para conferência','text',true);sku.autocomplete='off';sku.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();q.focus();}};const q=field(f,'Quantidade física conferida','number',true);q.min=1;q.step=1;const person=field(f,'Nome de quem recebeu','text',true);person.maxLength=200;const obs=field(f,'Observação / comprovante de entrega (referência)','textarea');obs.maxLength=2000;const b=el('button','Confirmar entrega e baixar estoque',f);b.type='submit';f.onsubmit=e=>{e.preventDefault();if(sku.value.trim().toUpperCase()!==String(x.sku).toUpperCase()||Number(q.value)!==x.quantidade){msg.textContent='Divergência de SKU ou quantidade. Não foi realizada nenhuma baixa.';return;}if(!person.value.trim()||!confirm('A entrega física foi realizada? Esta operação baixa o estoque.'))return;run(b,msg,()=>rpc('expedir',{p_id:x.id,p_sku:sku.value.trim(),p_qtd:Number(q.value),p_recebedor:person.value.trim(),p_obs:obs.value.trim()}),async()=>{try{await c.carregar();}catch{}await list();msg.textContent='Expedição confirmada e registrada.';});};}if(!rows.length)el('p','Nenhuma requisição em separação.',host);}catch(e){msg.textContent=e.message;}}button(r,'Atualizar fila',list);await list();}
  async function historico(c){
   const {r,msg}=page(c);el('p','Central de rastreabilidade: consulte operações já registradas e alterações de catálogo a partir da V13.',r);
@@ -262,8 +262,58 @@ function qualidade(c){
  async function registros(){return api(path+'?select='+cols+'&order=criado_em.desc');}
  function nova(){area.replaceChildren();msg.textContent='';if(!writable){el('p','Seu perfil permite somente consulta.',area);return;}const scan=el('input',undefined,area);scan.placeholder='Escaneie o SKU do livro';scan.autocomplete='off';const formArea=el('div',undefined,area);let timer,busy=false;async function lookup(){clearTimeout(timer);if(!scan.isConnected||busy||!scan.value.trim())return;const code=scan.value.trim().toUpperCase();const l=livros.find(x=>String(x.codigo_catalogo).toUpperCase()===code);if(!l){msg.textContent='Código não encontrado.';return;}busy=true;try{await c.carregar();const book=livros.find(x=>x.id===l.id);const rows=await registros();if(!scan.isConnected)return;const reserved=rows.filter(x=>x.livro_id===book.id&&x.situacao!=='Liberado').reduce((s,x)=>s+x.nao_conformes,0);const available=book.quantidade_informada-reserved;formArea.replaceChildren();title(formArea,book.titulo);el('p',`SKU: ${code} · ${book.localizacao_original} · Físico: ${book.quantidade_informada} · Liberado: ${available} · Retido: ${reserved}`,formArea);const f=el('form',undefined,formArea);f.className='painel ficha';function field(label,tag='input'){return el(tag,undefined,el('label',label,f));}const q=field('Quantidade inspecionada');q.type='number';q.min=1;q.max=available;q.required=true;const nc=field('Quantidade não conforme');nc.type='number';nc.min=0;nc.max=available;nc.value=0;nc.required=true;const tipo=field('Tipo de não conformidade','select');['','Páginas rasgadas','Material molhado ou úmido','Capa danificada','Erro de impressão','Páginas faltantes','Sujeira ou contaminação','Identificação incorreta','Outros'].forEach(x=>el('option',x,tipo));const desc=field('Descrição da ocorrência','textarea');const status=field('Destinação','select');['Bloqueado','Pendente'].forEach(x=>el('option',x,status));const photo=field('Fotografia opcional');photo.type='file';photo.accept='image/*';const save=el('button','Registrar inspeção',f);save.type='submit';save.disabled=available<1;scan.value='';msg.textContent='';q.focus();f.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;save.disabled=true;scan.disabled=true;try{let foto=null;if(photo.files[0]){if(photo.files[0].size>15000000)throw Error('Foto muito grande (máximo 15 MB).');const bmp=await createImageBitmap(photo.files[0]);const canvas=document.createElement('canvas');const scale=Math.min(1,1000/Math.max(bmp.width,bmp.height));canvas.width=Math.max(1,Math.round(bmp.width*scale));canvas.height=Math.max(1,Math.round(bmp.height*scale));canvas.getContext('2d').drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close();foto=canvas.toDataURL('image/jpeg',0.7);}await api('/rest/v1/rpc/registrar_qualidade',{method:'POST',body:{p_livro:book.id,p_inspecionados:Number(q.value),p_nc:Number(nc.value),p_tipo:tipo.value,p_descricao:desc.value,p_situacao:status.value,p_foto:foto}});if(!f.isConnected)return;nova();msg.textContent='Inspeção registrada com sucesso.';}catch(err){msg.textContent=err.message+' Confira o histórico antes de repetir.';save.disabled=false;scan.disabled=false;}};}catch(err){msg.textContent=err.message;}finally{busy=false;}}scan.oninput=()=>{clearTimeout(timer);timer=setTimeout(lookup,300);};scan.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();lookup();}};scan.focus();}
  async function lista(open){area.replaceChildren();msg.textContent='Carregando...';const panel=el('div',undefined,area);try{const all=await registros();if(!panel.isConnected)return;msg.textContent='';const rows=open?all.filter(x=>x.situacao!=='Liberado'):all;const total=all.reduce((s,x)=>s+x.inspecionados,0),nc=all.reduce((s,x)=>s+x.nao_conformes,0);el('p',`Inspecionadas: ${total} · Não conformes: ${nc} · Conformidade: ${total?(100*(total-nc)/total).toFixed(1)+'%':'—'}`,panel);for(const x of rows){const p=el('div',undefined,panel);p.className='painel';el('h3',x.titulo+' · '+x.situacao,p);el('p',`${x.sku} · ${new Date(x.criado_em).toLocaleString('pt-BR')} · ${x.nao_conformes}/${x.inspecionados} não conformes`,p);el('p',[x.tipo,x.descricao,x.acao].filter(Boolean).join(' — '),p);button(p,'Ver evidência',async()=>{try{const r=await api(path+'?select=foto&id=eq.'+x.id);if(!r[0]?.foto){msg.textContent='Sem fotografia.';return;}if(!r[0].foto.startsWith('data:image/jpeg;base64,'))throw Error('Formato inválido');const img=el('img',undefined,p);img.src=r[0].foto;img.alt='Evidência da inspeção';img.style.maxWidth='100%';}catch(e){msg.textContent=e.message;}});if(x.situacao!=='Liberado'&&c.cargo==='administrador'){const a=el('textarea',undefined,el('label','Ação corretiva',p));const b=button(p,'Liberar unidades',async()=>{if(!a.value.trim()||!confirm('Confirma a liberação de todas as unidades desta ocorrência?'))return;b.disabled=true;try{await api('/rest/v1/rpc/resolver_qualidade',{method:'POST',body:{p_id:x.id,p_acao:a.value}});await lista(open);}catch(e){msg.textContent=e.message;b.disabled=false;}});}}if(!rows.length)el('p','Nenhum registro.',panel);}catch(e){msg.textContent=e.message;}}
- button(bar,'Nova inspeção',nova);button(bar,'Ocorrências',()=>lista(true));button(bar,'Histórico',()=>lista(false));nova();
+ button(bar,'Nova inspeção',nova);button(bar,'Ocorrências',()=>lista(true));button(bar,'Histórico',()=>lista(false));if(c.alvo==='notificacao')lista(true);else nova();
 }
+// V14 — central de notificações, leitura individual e atualização periódica.
+let alertas=[], alertasErro='', alertasProntos=false, alertasIntervalo=null, alertasVoo=null, alertasGeracao=0;
+let alertasDesenhar=null;
+function alertasBadge(){
+ const b=$('notificacoes-topo');if(!b)return;
+ const n=alertas.filter(x=>!x.lida).length;
+ $('notificacoes-contador').textContent=alertasErro?'!':!alertasProntos?'…':n>99?'99+':String(n);
+ b.setAttribute('aria-label',alertasErro?'Notificações: consulta indisponível':`Notificações: ${n} não lidas`);
+}
+function pararAlertas(){clearInterval(alertasIntervalo);alertasIntervalo=null;alertasGeracao++;alertasVoo=null;alertas=[];alertasErro='';alertasProntos=false;alertasDesenhar=null;alertasBadge();}
+function atualizarAlertas(){
+ if(!session?.user?.id||!cargo)return Promise.resolve();if(alertasVoo)return alertasVoo;
+ const g=alertasGeracao,uid=session.user.id;
+ alertasVoo=(async()=>{try{
+  const rows=await api('/rest/v1/rpc/sitram_v14_notificacoes',{method:'POST',body:{}});
+  if(g!==alertasGeracao||session?.user?.id!==uid)return;
+  if(!Array.isArray(rows))throw Error('Resposta inválida da central.');
+  alertas=rows;alertasProntos=true;alertasErro='';
+ }catch(e){if(g===alertasGeracao&&session?.user?.id===uid)alertasErro=e.message;}
+ finally{if(g===alertasGeracao){alertasVoo=null;alertasBadge();alertasDesenhar?.();}}})();return alertasVoo;
+}
+function iniciarAlertas(){pararAlertas();atualizarAlertas();alertasIntervalo=setInterval(()=>{if(!document.hidden)atualizarAlertas();},30000);}
+async function lerAlertas(chaves){
+ const g=alertasGeracao,uid=session?.user?.id;
+ if(!uid||!chaves.length)return;
+ // Esperar a consulta em andamento antes da gravação, evitando mostrar estado antigo.
+ if(alertasVoo)await alertasVoo;
+ for(let i=0;i<chaves.length;i+=500){if(g!==alertasGeracao||session?.user?.id!==uid)return;await api('/rest/v1/rpc/sitram_v14_marcar_lidas',{method:'POST',body:{p_chaves:chaves.slice(i,i+500)}});}
+ if(g===alertasGeracao)await atualizarAlertas();
+}
+function notificacoes(c){
+ const root=c.root;const host=el('div',undefined,root);host.className='v14-center';
+ title(host,'Central de notificações');el('p','Acompanhe os alertas operacionais e o andamento das requisições. Atualização automática a cada 30 segundos com o site aberto.',host);
+ const bar=el('div',undefined,host);bar.className='toolbar';
+ const status=el('select',undefined,bar);status.setAttribute('aria-label','Filtrar leitura');['Todas','Não lidas','Lidas'].forEach(x=>el('option',x,status));
+ const categoria=el('select',undefined,bar);categoria.setAttribute('aria-label','Categoria');['Todas as categorias','Requisições',...(['administrador','operador'].includes(c.cargo)?['Qualidade','Inventário']:[])].forEach(x=>el('option',x,categoria));
+ const busca=el('input',undefined,bar);busca.placeholder='Pesquisar alertas';busca.setAttribute('aria-label','Pesquisar alertas');
+ const refresh=button(bar,'Atualizar',()=>atualizarAlertas());const mark=button(bar,'Marcar todas como lidas',()=>action(()=>lerAlertas(alertas.filter(x=>!x.lida).map(x=>x.chave))));
+ const msg=el('p','',host);msg.setAttribute('role','status');const feedback=el('p','',host);feedback.setAttribute('role','alert');const stats=el('div',undefined,host);stats.className='v14-stats';const list=el('div',undefined,host);list.className='v14-list';let busy=false,page=0;
+ async function action(fn){if(busy)return;busy=true;feedback.textContent='';draw();try{await fn();}catch(e){if(host.isConnected)feedback.textContent='Não foi possível registrar a leitura: '+e.message;}finally{busy=false;draw();}}
+ function draw(){if(!host.isConnected)return;const unread=alertas.filter(x=>!x.lida).length;stats.replaceChildren();for(const [label,n] of [['Não lidas',unread],['Atenção à qualidade',alertas.filter(x=>x.prioridade==='urgente').length],['Ações operacionais',alertas.filter(x=>x.prioridade==='acao').length]]){if(label!=='Não lidas'&&c.cargo==='consultor')continue;const d=el('div',undefined,stats);el('small',label,d);el('strong',alertasProntos?n:'—',d);}
+  mark.disabled=busy||!unread||!!alertasErro;refresh.disabled=!!alertasVoo;msg.textContent=alertasErro?'Não foi possível atualizar: '+alertasErro+(alertasProntos?' · Exibindo última consulta.':''):!alertasProntos?'Consultando notificações…':`${alertas.length} alerta(s) · A leitura não encerra a pendência.`;
+  list.replaceChildren();const rows=alertas.filter(x=>(status.value==='Todas'||(status.value==='Lidas'?x.lida:!x.lida))&&(categoria.value==='Todas as categorias'||x.categoria===categoria.value)&&`${x.titulo} ${x.detalhe}`.toLocaleLowerCase('pt-BR').includes(busca.value.toLocaleLowerCase('pt-BR')));
+  if(!rows.length){el('p',alertasErro?'Consulta indisponível.':!alertasProntos?'Aguarde a consulta.':'Nenhum alerta neste filtro.',list);return;}
+  page=Math.max(0,Math.min(page,Math.ceil(rows.length/25)-1));for(const x of rows.slice(page*25,page*25+25)){const card=el('article',undefined,list);card.className='v14-alert '+(x.lida?'lida':'nova')+' '+(['urgente','acao'].includes(x.prioridade)?x.prioridade:'info');const head=el('div',undefined,card);head.className='v14-alert-head';el('small',x.categoria+' · '+(x.lida?'Lida':'Não lida'),head);el('small',new Date(x.data).toLocaleString('pt-BR'),head);el('h3',x.titulo,card);el('p',x.detalhe,card);const tools=el('div',undefined,card);tools.className='toolbar';if(!x.lida){const b=button(tools,'Marcar como lida',()=>action(()=>lerAlertas([x.chave])));b.disabled=busy||!!alertasErro;}if(['Requisições','Expedição','Qualidade','Inventário'].includes(x.destino))button(tools,'Abrir '+x.destino,()=>{c.render(x.destino,'notificacao');});}
+  const pager=el('div',undefined,list);pager.className='toolbar';button(pager,'Anterior',()=>{page--;draw();}).disabled=page===0;el('small',`Página ${page+1} de ${Math.ceil(rows.length/25)}`,pager);button(pager,'Próxima',()=>{page++;draw();}).disabled=(page+1)*25>=rows.length;
+ }
+ status.onchange=categoria.onchange=busca.oninput=()=>{page=0;draw();};alertasDesenhar=draw;draw();atualizarAlertas();
+}
+
 function pendente(c){title(c.root,c.nome);const p=el('div',undefined,c.root);p.className='painel';el('h3','Módulo planejado — ainda não implementado',p);el('p','Esta versão não executa operações neste módulo. A migração do banco e as regras transacionais precisam ser implementadas e testadas antes de liberar alterações de estoque.',p);}
 const $ = id => document.getElementById(id);
 // V11 integrada — os módulos são definidos no próprio arquivo.
@@ -273,7 +323,7 @@ const telas = {
  'Leitor de códigos': scanner, 'Recebimento': operacoesV11['Recebimento'],
  'Requisições': operacoesV11['Requisições'], 'Expedição': operacoesV11['Expedição'],
  'Qualidade': qualidade, 'Inventário': inventario, 'Histórico': operacoesV11['Histórico'],
- 'Usuários': pendente, 'Notificações': pendente
+ 'Usuários': pendente, 'Notificações': notificacoes
 };
 let livros = [], cargo = '', atual = 'Dashboard', podeRequisitar=false, nomeUsuario='';
 async function carregar() {
@@ -281,16 +331,18 @@ async function carregar() {
     if (error) throw error;
     livros = data;
 }
-function render(nome = atual) {
+function render(nome = atual, alvo = '') {
     if (!cargo) return;
     atual = nome;
+    alertasDesenhar=null;
     $('conteudo').replaceChildren();
-    telas[nome]({ root: $('conteudo'), livros, cargo, nome, supabase, carregar, render, podeRequisitar, nomeUsuario,
+    telas[nome]({ root: $('conteudo'), livros, cargo, nome, alvo, supabase, carregar, render, podeRequisitar, nomeUsuario,
         avisar: t => $('aviso').textContent = t });
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.textContent === nome));
 }
 async function iniciar(session) {
     if (!session) {
+        pararAlertas();
         cargo = ''; livros = []; podeRequisitar=false; nomeUsuario='';
         $('busca').value = '';
         $('conteudo').replaceChildren();
@@ -304,6 +356,7 @@ async function iniciar(session) {
     await carregar();
     $('login').hidden = true; $('app').hidden = false;
     $('aviso').textContent = '';
+    iniciarAlertas();
     render(cargo==='consultor'&&podeRequisitar?'Requisições':'Dashboard');
 }
 for (const nome of Object.keys(telas)) {
@@ -322,12 +375,15 @@ $('auth').addEventListener('submit', async e => {
         await iniciar(data.session);
         $('erro').textContent = '';
     } catch (error) {
-        session = null; cargo = ''; livros = []; podeRequisitar=false; nomeUsuario='';
+        pararAlertas(); session = null; cargo = ''; livros = []; podeRequisitar=false; nomeUsuario='';
         $('senha').value = '';
         $('erro').textContent = 'Não foi possível entrar: ' + error.message;
     } finally { $('entrar').disabled = false; }
 });
+$('notificacoes-topo').onclick=()=>render('Notificações');
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cargo)atualizarAlertas();});
 $('sair').onclick = async () => {
+    pararAlertas();
     const { error } = await supabase.auth.signOut();
     await iniciar(null);
     $('erro').textContent = error ? 'Sessão local encerrada; não foi possível confirmar a saída no servidor.' : '';
@@ -335,7 +391,7 @@ $('sair').onclick = async () => {
 $('menu').onclick = () => { $('app').classList.toggle('aberto'); $('app').classList.toggle('recolhido'); };
 $('busca').oninput = () => render('Mapa do estoque');
 if (location.protocol !== 'https:') { $('erro').textContent = 'Abra o endereço HTTPS publicado no GitHub Pages.'; return; }
-$('erro').textContent = operacoesV11 ? 'SITRAM V13 • Pronto para entrar.' : 'SITRAM • Módulo V11 não carregado.';
-$('versao-sitram').textContent = 'V13 • HISTÓRICO E REQUISIÇÕES';
+$('erro').textContent = operacoesV11 ? 'SITRAM V14 • Pronto para entrar.' : 'SITRAM • Módulo V11 não carregado.';
+$('versao-sitram').textContent = 'V14 • CENTRAL DE NOTIFICAÇÕES';
 $('credenciais').disabled = false;
 })();
