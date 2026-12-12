@@ -109,6 +109,28 @@ dialog.v17-evidence{box-sizing:border-box;width:min(850px,calc(100vw - 32px));ma
         animation: none;
     }
 }
+    #login::before {
+    animation: sitramMovimento 9s ease-in-out infinite alternate;
+    transform-origin: center center;
+}
+
+@keyframes sitramMovimento {
+    0% {
+        transform: scale(1);
+        filter: brightness(1);
+    }
+
+    100% {
+        transform: scale(1.12);
+        filter: brightness(1.10);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #login::before {
+        animation: none;
+    }
+}
 </style>
 </head>
 <body>
