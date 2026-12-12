@@ -53,6 +53,62 @@ dialog.v17-evidence{box-sizing:border-box;width:min(850px,calc(100vw - 32px));ma
 @media(min-width:1001px){#app>main>header{padding:10px 0}.v21-hero{min-height:140px;padding:14px 24px}.v21-hero-art svg{max-height:122px}.v21-hero h2{font-size:29px!important;margin:4px 0!important}.v21-hero p{margin-bottom:8px!important}.dash12{gap:9px}.dash12 .d12-head h2{font-size:20px;margin:2px 0}.dash12 .d12-head p{font-size:12px}.dash12 .d12-head small{font-size:10px}.dash12>.d12-note{font-size:11px}.dash12 .v21-stock{gap:7px}.dash12 .v21-stock>h3{font-size:15px}.dash12 .v21-stock>.d12-note{font-size:11px}.dash12 .v21-stock .d12-metric{min-height:91px;padding:10px;gap:3px}.dash12 .v21-stock .d12-metric strong{font-size:29px}.dash12 .v21-charts{gap:8px;padding:14px}.v21-charts>.d12-note{font-size:12px}.v21-charts .v18-chart-area>.d12-panel{gap:7px;padding:8px 0}.v21-charts .v18-chart-area h3{font-size:15px}.v21-charts .v18-chart-area .d12-metric{gap:3px;padding:6px 9px}.v21-charts .v18-chart-area .d12-metric strong{font-size:20px}.v21-charts .v18-chart-area svg{max-height:235px!important}.v21-alerts .v21-alert{width:100%}.v21-dashboard-rail{gap:10px}.dash12 .v21-alerts,.dash12 .v21-ai-card{padding:14px;gap:8px}#app aside #nav button{min-height:31px;padding:5px 9px;font-size:12.5px}#app aside .v17-nav-label{padding:7px 9px 3px;font-size:9.5px}#nav .v17-nav-group{gap:1px;margin-bottom:4px}}
 
 @media(min-width:1001px){.v21-charts .v18-chart-area>.d12-panel>.d12-grid{order:3}.v21-charts .v18-chart-area>.d12-panel>.d12-legend{order:1}.v21-charts .v18-chart-area>.d12-panel>.v21-svg-host{order:2}.v21-charts .v18-chart-area>.d12-panel>.d12-note:last-child{order:4}.v21-charts .v18-chart-area>.d12-panel>button{order:5}.v21-charts .v21-svg-host{padding:5px!important}.v21-charts .v18-chart-area svg{max-height:210px!important}.v21-charts>p.d12-note{display:none}.v21-charts .v18-chart-area>.d12-panel>p.d12-note{font-size:11px}.v21-charts .v18-chart-select{min-height:34px;padding-block:5px}.v21-charts .v18-chart-area>.d12-panel>h3{margin-top:0}.v21-charts>.v18-chart-area{min-width:0}.v21-hero-art{max-height:124px}.v21-stock>.d12-grid{gap:9px}}
+    /* SITRAM - Fundo animado do login */
+
+#login:not([hidden]) {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: #080d20 !important;
+    place-items: end end;
+    padding: 35px 5vw 7vh;
+}
+
+#login::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: url('./login-sitram.png') center center / cover no-repeat;
+    animation: sitramMovimento 24s ease-in-out infinite alternate;
+    pointer-events: none;
+}
+
+@keyframes sitramMovimento {
+    0% {
+        transform: scale(1);
+        filter: brightness(1);
+    }
+    100% {
+        transform: scale(1.045);
+        filter: brightness(1.09);
+    }
+}
+
+#login #auth {
+    background: rgba(8, 16, 35, 0.78) !important;
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(130, 110, 255, 0.45);
+    box-shadow: 0 0 35px rgba(105, 70, 255, 0.18);
+    border-radius: 22px;
+}
+
+@media (max-width: 760px) {
+    #login:not([hidden]) {
+        place-items: end center;
+        padding: 20px 20px 80px;
+    }
+
+    #login::before {
+        background-position: 30% center;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #login::before {
+        animation: none;
+    }
+}
 </style>
 </head>
 <body>
